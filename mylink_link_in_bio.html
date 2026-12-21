@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>MyLink — หน้าแนะนำตัวและรวมลิงก์ส่วนตัว</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- QRCode.js for PromptPay Donation Modal -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            font-family: 'Prompt', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+        .safe-pt { padding-top: max(4rem, calc(env(safe-area-inset-top) + 3rem)); }
+        .safe-pb { padding-bottom: max(2.5rem, calc(env(safe-area-inset-bottom) + 1.5rem)); }
+
+        /* Dynamic Button Micro-interactions */
+        .link-card {
+            position: relative;
+            overflow: hidden;
+            min-height: 56px;
+            opacity: 0;
+            transform: translateY(18px);
+            animation: btnStaggerIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+                        box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                        background-color 0.22s ease,
+                        border-color 0.22s ease;
+            will-change: transform, box-shadow;
+        }
+        .link-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -120%;
+            width: 60%;
+            height: 100%;
+            background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+            transform: skewX(-20deg);
+            pointer-events: none;
+            z-index: 1;
+        }
+        .link-card:hover::before {
+            left: 140%;
+            transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .link-card:hover {
+            transform: translateY(-3px) scale(1.015);
+            box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.16);
+        }
+        .link-card:active {
+            transform: scale(0.97) translateY(0);
+            transition-duration: 0.1s;
+        }
+        .link-card .link-icon {
+            position: relative;
+            z-index: 2;
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .link-card:hover .link-icon {
+            transform: scale(1.12) rotate(-3deg);
+        }
+        .link-card .link-title {
+            position: relative;
+            z-index: 2;
+        }
+        .link-card .link-arrow {
+            position: relative;
+            z-index: 2;
+            transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.22s ease;
+        }
+        .link-card:hover .link-arrow {
+            transform: translateX(4px);
+            opacity: 0.85;
+        }
+        .ripple-circle {
+            position: absolute;
+            border-radius: 50%;
+            transform: scale(0);
+            animation: rippleExpand 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            background: currentColor;
+            opacity: 0.18;
+            pointer-events: none;
+            z-index: 0;
+        }
+        @keyframes rippleExpand {
+            to { transform: scale(4); opacity: 0; }
+        }
+        @keyframes btnStaggerIn {
+            from { opacity: 0; transform: translateY(18px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Theme Overrides for Dynamic Effects */
+        .theme-brutal .link-card::before { background: linear-gradient(120deg, transparent, rgba(255, 228, 94, 0.45), transparent); }
+        .theme-brutal .link-card:hover { transform: translate(-3px, -3px); box-shadow: 7px 7px 0px #000000; }
+        .theme-brutal .link-card:active { transform: translate(2px, 2px) scale(0.985); box-shadow: 1px 1px 0px #000000; }
+        .theme-cyber .link-card:hover { box-shadow: 0 0 22px rgba(0, 255, 170, 0.48), inset 0 0 12px rgba(0, 240, 255, 0.16); border-color: #00ffaa; }
+
+        /* Edit Drawer */
+        #editDrawer {
+            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+        }
+        #toast {
+            transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Apple Dark PromptPay Donation Modal Styles */
+        .donate-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 70;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+        .donate-modal-backdrop.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .donate-card {
+            position: relative;
+            background: #1C1C1E;
+            color: #F5F5F7;
+            width: 100%;
+            max-width: 390px;
+            padding: 40px 32px 34px;
+            border-radius: 28px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+            text-align: center;
+            transform: scale(0.94) translateY(10px);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .donate-modal-backdrop.open .donate-card {
+            transform: scale(1) translateY(0);
+        }
+        .donate-close-btn {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 36px;
+            height: 36px;
+            border-radius: 9999px;
+            background: #2C2C2E;
+            color: #8E8E93;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.18s ease, color 0.18s ease;
+        }
+        .donate-close-btn:hover {
+            background: #3A3A3C;
+            color: #FFFFFF;
+        }
+        .donate-view { display: none; }
+        .donate-view.active {
+            display: block;
+            animation: donateFadeIn 0.25s ease;
+        }
+        @keyframes donateFadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .donate-title {
+            font-size: 1.6rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            margin-bottom: 8px;
+            color: #F5F5F7;
+        }
+        .donate-subtitle {
+            font-size: 0.92rem;
+            color: #8E8E93;
+            margin-bottom: 26px;
+            line-height: 1.5;
+        }
+        .donate-amount-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .donate-amount-btn {
+            background: #2C2C2E;
+            border: 1.5px solid transparent;
+            color: #F5F5F7;
+            border-radius: 14px;
+            padding: 14px 0;
+            font-size: 1.05rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+        .donate-amount-btn:hover { background: #3A3A3C; }
+        .donate-amount-btn.active {
+            background: rgba(10, 132, 255, 0.18);
+            border-color: #0A84FF;
+            color: #64B5FF;
+        }
+        .donate-custom-input {
+            width: 100%;
+            padding: 14px 16px;
+            background: #2C2C2E;
+            border: 1.5px solid transparent;
+            border-radius: 14px;
+            font-size: 0.95rem;
+            color: #F5F5F7;
+            text-align: center;
+            outline: none;
+            margin-bottom: 22px;
+            transition: all 0.18s ease;
+        }
+        .donate-custom-input::placeholder { color: #8E8E93; }
+        .donate-custom-input:focus {
+            background: #242426;
+            border-color: #0A84FF;
+            box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.2);
+        }
+        .donate-btn-primary {
+            width: 100%;
+            background: #0A84FF;
+            color: #FFFFFF;
+            border: none;
+            border-radius: 14px;
+            padding: 15px;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.18s ease, transform 0.1s ease;
+        }
+        .donate-btn-primary:hover { background: #2997FF; }
+        .donate-btn-primary:active { transform: scale(0.985); }
+        .donate-btn-secondary {
+            width: 100%;
+            background: #2C2C2E;
+            color: #F5F5F7;
+            border: none;
+            border-radius: 14px;
+            padding: 13px;
+            font-size: 0.95rem;
+            font-weight: 500;
+            cursor: pointer;
+            margin-bottom: 10px;
+            transition: background 0.18s ease;
+        }
+        .donate-btn-secondary:hover { background: #3A3A3C; }
+        .donate-btn-text {
+            background: transparent;
+            border: none;
+            color: #0A84FF;
+            font-size: 0.9rem;
+            margin-top: 14px;
+            cursor: pointer;
+        }
+        .donate-btn-text:hover { text-decoration: underline; }
+        .donate-amount-display {
+            font-size: 1.85rem;
+            font-weight: 600;
+            color: #F5F5F7;
+            letter-spacing: -0.02em;
+            margin-bottom: 18px;
+        }
+        #donateQrcode {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0 auto 22px;
+            padding: 16px;
+            background: #FFFFFF;
+            border-radius: 20px;
+            width: fit-content;
+        }
+        .donate-check-circle {
+            width: 64px;
+            height: 64px;
+            background: #0A84FF;
+            color: #FFFFFF;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 20px;
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full transition-colors duration-300">
+
+    <!-- Floating Edit Toggle Button -->
+    <button id="toggleEditBtn" onclick="toggleEditDrawer()"
+            class="fixed top-4 right-4 z-40 flex items-center gap-2 px-4 py-2.5 rounded-full bg-neutral-900/90 text-white text-xs sm:text-sm font-medium shadow-lg backdrop-blur-md border border-white/15 hover:bg-neutral-800 active:scale-95 transition cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <span id="toggleEditText">แก้ไขข้อมูล</span>
+    </button>
+
+    <!-- Main Preview Container -->
+    <div id="previewBg" class="min-h-screen w-full flex flex-col items-center justify-start px-4 sm:px-6 safe-pt safe-pb transition-all duration-300">
+        <main class="w-full max-w-[460px] mx-auto flex flex-col items-center text-center">
+            <img id="previewAvatar" src="" alt="Profile" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover shadow-lg ring-4 ring-white/50 mb-5 transition-all">
+            <h1 id="previewName" class="text-2xl sm:text-[26px] font-bold tracking-tight leading-snug break-words max-w-full">M!CK</h1>
+            <p id="previewHandle" class="text-sm font-medium mt-0.5 opacity-70">@mick.bio</p>
+            <p id="previewBio" class="text-sm sm:text-[15px] leading-relaxed mt-3 max-w-[360px] whitespace-pre-line opacity-85 break-words"></p>
+
+            <!-- Link Buttons Only (No horizontal icon row) -->
+            <div id="previewLinks" class="w-full mt-8 space-y-3.5"></div>
+
+            <footer id="previewFooter" class="mt-12 text-xs opacity-45 tracking-wide"></footer>
+        </main>
+    </div>
+
+    <!-- Edit Drawer Overlay -->
+    <div id="drawerOverlay" onclick="toggleEditDrawer(false)" class="hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-xs"></div>
+
+    <!-- Slide-over Edit Panel -->
+    <aside id="editDrawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white text-neutral-900 shadow-2xl transform translate-x-full flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-neutral-100">
+            <div>
+                <h2 class="font-bold text-base">ปรับแต่งหน้า Link in Bio</h2>
+                <p class="text-xs text-neutral-500">บันทึกอัตโนมัติในเบราว์เซอร์ของคุณ</p>
+            </div>
+            <button onclick="toggleEditDrawer(false)" class="w-9 h-9 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center cursor-pointer transition" aria-label="ปิดแถบแก้ไข">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+            <!-- Profile Section -->
+            <section class="space-y-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">โปรไฟล์</h3>
+                <div class="flex items-center gap-3">
+                    <img id="editAvatarPreview" src="" alt="Preview" class="w-14 h-14 rounded-full object-cover border border-neutral-200 bg-neutral-50">
+                    <div class="flex flex-wrap gap-2">
+                        <label class="px-3.5 py-2 rounded-xl bg-neutral-900 text-white text-xs font-medium hover:bg-neutral-800 cursor-pointer transition">
+                            อัปโหลดรูป
+                            <input type="file" accept="image/*" class="hidden" onchange="handleAvatarUpload(event)">
+                        </label>
+                        <button type="button" onclick="resetAvatar()" class="px-3 py-2 rounded-xl bg-neutral-100 text-neutral-700 text-xs font-medium hover:bg-neutral-200 cursor-pointer transition">ลบรูป</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-neutral-600 mb-1">ชื่อที่แสดง</label>
+                        <input id="inputName" type="text" oninput="updateProfile('name', this.value)" class="w-full px-3 py-2 rounded-xl border border-neutral-200 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-neutral-600 mb-1">Handle / ชื่อลิงก์</label>
+                        <input id="inputHandle" type="text" oninput="updateProfile('handle', this.value)" class="w-full px-3 py-2 rounded-xl border border-neutral-200 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-neutral-600 mb-1">คำแนะนำตัว (Bio)</label>
+                    <textarea id="inputBio" rows="2" oninput="updateProfile('bio', this.value)" class="w-full px-3 py-2 rounded-xl border border-neutral-200 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900"></textarea>
+                </div>
+            </section>
+
+            <!-- Theme Section (8 Themes) -->
+            <section class="space-y-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">เลือกธีม (8 สไตล์)</h3>
+                <div id="themeGrid" class="grid grid-cols-2 gap-2.5"></div>
+                <div>
+                    <label class="block text-xs font-medium text-neutral-600 mb-1.5">ความโค้งของปุ่ม</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" onclick="setRadius('rounded-lg')" class="radius-btn px-3 py-2 rounded-lg border border-neutral-200 text-xs font-medium hover:bg-neutral-50 cursor-pointer" data-radius="rounded-lg">เหลี่ยมมน</button>
+                        <button type="button" onclick="setRadius('rounded-2xl')" class="radius-btn px-3 py-2 rounded-2xl border border-neutral-200 text-xs font-medium hover:bg-neutral-50 cursor-pointer" data-radius="rounded-2xl">โค้งนุ่ม</button>
+                        <button type="button" onclick="setRadius('rounded-full')" class="radius-btn px-3 py-2 rounded-full border border-neutral-200 text-xs font-medium hover:bg-neutral-50 cursor-pointer" data-radius="rounded-full">แคปซูล</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Links Section -->
+            <section class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">รายการลิงก์</h3>
+                    <button type="button" onclick="addLink()" class="px-3 py-1.5 rounded-lg bg-neutral-900 text-white text-xs font-medium hover:bg-neutral-800 cursor-pointer transition">+ เพิ่มลิงก์</button>
+                </div>
+                <div id="linksEditorList" class="space-y-3"></div>
+            </section>
+
+            <!-- Danger Zone -->
+            <section class="pt-2 border-t border-neutral-100">
+                <button type="button" onclick="openConfirmReset()" class="w-full py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-medium hover:bg-red-50 cursor-pointer transition">รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้น</button>
+            </section>
+        </div>
+
+        <!-- Export Footer -->
+        <div class="p-4 border-t border-neutral-100 bg-neutral-50">
+            <button type="button" onclick="exportCleanHTML()" class="w-full py-3 rounded-2xl bg-neutral-900 text-white text-sm font-semibold shadow-md hover:bg-neutral-800 active:scale-[0.98] cursor-pointer transition flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                ดาวน์โหลดไฟล์ index.html (พร้อมใช้งาน)
+            </button>
+        </div>
+    </aside>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-full bg-neutral-900 text-white text-xs sm:text-sm font-medium shadow-xl opacity-0 pointer-events-none translate-y-3"></div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-sm px-4">
+        <div class="bg-white rounded-2xl p-5 max-w-xs w-full shadow-2xl space-y-4 text-neutral-900">
+            <h3 class="font-semibold text-base">ยืนยันการรีเซ็ต</h3>
+            <p class="text-sm text-neutral-500">ต้องการรีเซ็ตข้อมูลทั้งหมดกลับเป็นค่าเริ่มต้นใช่ไหม?</p>
+            <div class="flex gap-2 justify-end">
+                <button type="button" onclick="closeConfirmModal()" class="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium bg-neutral-100 text-neutral-700 hover:bg-neutral-200 transition cursor-pointer">ยกเลิก</button>
+                <button type="button" onclick="confirmResetData()" class="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium bg-red-600 text-white hover:bg-red-700 transition cursor-pointer">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PromptPay Donation Modal ("เลี้ยงขนม M!CK") -->
+    <div id="donateModal" class="donate-modal-backdrop" onclick="if(event.target === this) closeDonateModal()">
+        <div class="donate-card" role="dialog" aria-modal="true" aria-labelledby="donateModalTitle">
+            <button type="button" class="donate-close-btn" onclick="closeDonateModal()" aria-label="ปิดหน้าต่าง">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+
+            <!-- View 1: Select Amount -->
+            <div class="donate-view active" id="donateSelectView">
+                <h2 class="donate-title" id="donateModalTitle">เลี้ยงขนม M!CK</h2>
+                <p class="donate-subtitle">เลือกจำนวนเงินที่ต้องการสนับสนุน</p>
+                <div class="donate-amount-grid">
+                    <button type="button" class="donate-amount-btn" data-amount="20">20 ฿</button>
+                    <button type="button" class="donate-amount-btn active" data-amount="50">50 ฿</button>
+                    <button type="button" class="donate-amount-btn" data-amount="100">100 ฿</button>
+                </div>
+                <input type="number" id="donateCustomAmount" class="donate-custom-input" placeholder="หรือระบุจำนวนเงินเอง (บาท)" min="1">
+                <button type="button" class="donate-btn-primary" id="donateGenerateQrBtn">สร้าง QR Code</button>
+            </div>
+
+            <!-- View 2: Show QR Code -->
+            <div class="donate-view" id="donateQrView">
+                <h2 class="donate-title">สแกนเพื่อโอน</h2>
+                <div class="donate-amount-display" id="donateDisplayAmount">50 ฿</div>
+                <div id="donateQrcode"></div>
+                <button type="button" class="donate-btn-secondary" id="donateDownloadBtn">ดาวน์โหลด QR Code</button>
+                <button type="button" class="donate-btn-primary" id="donateDoneBtn">โอนเสร็จแล้ว</button>
+                <button type="button" class="donate-btn-text" id="donateBackBtn">เปลี่ยนจำนวนเงิน</button>
+            </div>
+
+            <!-- View 3: Thank You -->
+            <div class="donate-view" id="donateThankYouView">
+                <div class="donate-check-circle">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </div>
+                <h2 class="donate-title">ขอบคุณมากครับ</h2>
+                <p class="donate-subtitle">M!CK ได้รับกำลังใจเรียบร้อยแล้ว<br>ขอให้วันนี้เป็นวันที่ดีนะครับ</p>
+                <button type="button" class="donate-btn-primary" id="donateResetBtn">กลับหน้าแรก</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'mylink_bio_data_v3';
+
+        const DEFAULT_AVATAR_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#ec4899"/></linearGradient></defs>' +
+            '<rect width="120" height="120" fill="url(#g)"/>' +
+            '<circle cx="60" cy="46" r="22" fill="rgba(255,255,255,0.9)"/>' +
+            '<path d="M22 108c4-22 20-34 38-34s34 12 38 34" fill="rgba(255,255,255,0.9)"/>' +
+            '</svg>'
+        );
+
+        const PLATFORMS = {
+            youtube: {
+                label: 'YouTube',
+                color: '#FF0000',
+                svg: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>'
+            },
+            spotify: {
+                label: 'Spotify',
+                color: '#1DB954',
+                svg: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>'
+            },
+            tiktok: {
+                label: 'TikTok',
+                color: '#111111',
+                svg: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>'
+            },
+            instagram: {
+                label: 'Instagram',
+                color: '#E1306C',
+                svg: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>'
+            },
+            donate: {
+                label: 'สนับสนุน / โดเนท',
+                color: '#0A84FF',
+                svg: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>'
+            },
+            website: {
+                label: 'เว็บไซต์ / อื่นๆ',
+                color: '#6366F1',
+                svg: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>'
+            }
+        };
+
+        const THEMES = {
+            light: {
+                name: 'Minimal Light',
+                swatch: 'linear-gradient(135deg, #ffffff 0%, #e5e5ea 100%)',
+                bg: '#F5F5F7',
+                text: '#1D1D1F',
+                isDark: false,
+                extraClass: '',
+                btnClass: 'bg-white text-[#1D1D1F] border border-black/5 shadow-sm hover:bg-neutral-50',
+                iconBg: 'bg-neutral-100'
+            },
+            dark: {
+                name: 'Midnight Dark',
+                swatch: 'linear-gradient(135deg, #1c1c1e 0%, #000000 100%)',
+                bg: '#0B0B0D',
+                text: '#F5F5F7',
+                isDark: true,
+                extraClass: '',
+                btnClass: 'bg-[#1C1C1E] text-[#F5F5F7] border border-white/10 hover:bg-[#2C2C2E]',
+                iconBg: 'bg-white/10'
+            },
+            sunset: {
+                name: 'Glass Sunset',
+                swatch: 'linear-gradient(135deg, #ff9a9e 0%, #fad0c4 50%, #a18cd1 100%)',
+                bg: 'linear-gradient(135deg, #FFE4E6 0%, #FCE7F3 45%, #E0E7FF 100%)',
+                text: '#1F1B2E',
+                isDark: false,
+                extraClass: '',
+                btnClass: 'bg-white/65 backdrop-blur-md text-[#1F1B2E] border border-white/70 shadow-sm hover:bg-white/85',
+                iconBg: 'bg-white/70'
+            },
+            brutal: {
+                name: 'Neo-Brutalism',
+                swatch: 'linear-gradient(135deg, #FFE45E 0%, #FF6B6B 100%)',
+                bg: '#FFE45E',
+                text: '#000000',
+                isDark: false,
+                extraClass: 'theme-brutal',
+                btnClass: 'bg-white text-black border-[3px] border-black shadow-[4px_4px_0px_#000000]',
+                iconBg: 'bg-[#FFE45E] border-2 border-black'
+            },
+            cyber: {
+                name: 'Cyber Neon',
+                swatch: 'linear-gradient(135deg, #050510 0%, #00ffaa 100%)',
+                bg: 'radial-gradient(circle at top, #0f172a 0%, #05050a 100%)',
+                text: '#E6FFFA',
+                isDark: true,
+                extraClass: 'theme-cyber',
+                btnClass: 'bg-[#0c1220]/90 text-[#E6FFFA] border border-[#00ffaa]/40 shadow-[0_0_12px_rgba(0,255,170,0.12)]',
+                iconBg: 'bg-[#00ffaa]/15'
+            },
+            y2k: {
+                name: 'Y2K Lavender',
+                swatch: 'linear-gradient(135deg, #E0C3FC 0%, #8EC5FC 100%)',
+                bg: 'linear-gradient(160deg, #E0C3FC 0%, #D8B4FE 40%, #BAE6FD 100%)',
+                text: '#1E1B4B',
+                isDark: false,
+                extraClass: '',
+                btnClass: 'bg-white/55 backdrop-blur-lg text-[#1E1B4B] border border-white/80 shadow-md hover:bg-white/80',
+                iconBg: 'bg-white/75'
+            },
+            vintage: {
+                name: 'Vintage Paper',
+                swatch: 'linear-gradient(135deg, #F5EFE6 0%, #D2B48C 100%)',
+                bg: '#F4EDE1',
+                text: '#3B2F2F',
+                isDark: false,
+                extraClass: '',
+                btnClass: 'bg-[#FAF6F0] text-[#3B2F2F] border border-[#D7C7B2] shadow-sm hover:bg-[#EFE6D8]',
+                iconBg: 'bg-[#EAE0D0]'
+            },
+            ocean: {
+                name: 'Ocean Breeze',
+                swatch: 'linear-gradient(135deg, #0077B6 0%, #48CAE4 100%)',
+                bg: 'linear-gradient(180deg, #03045E 0%, #0077B6 55%, #00B4D8 100%)',
+                text: '#FFFFFF',
+                isDark: true,
+                extraClass: '',
+                btnClass: 'bg-white/15 backdrop-blur-md text-white border border-white/25 hover:bg-white/25',
+                iconBg: 'bg-white/15'
+            }
+        };
+
+        const DEFAULT_DATA = {
+            theme: 'dark',
+            radius: 'rounded-2xl',
+            profile: {
+                name: 'M!CK',
+                handle: '@mick.bio',
+                bio: 'ยินดีต้อนรับครับ รวมช่องทางติดตามและผลงานทั้งหมดไว้ตรงนี้ ✨',
+                avatar: ''
+            },
+            links: [
+                { id: 'lnk_1', platform: 'youtube', title: 'YouTube — ช่องหลัก', url: 'https://youtube.com' },
+                { id: 'lnk_2', platform: 'spotify', title: 'Spotify — เพลย์ลิสต์โปรด', url: 'https://open.spotify.com' },
+                { id: 'lnk_3', platform: 'tiktok', title: 'TikTok — คลิปสั้นอัปเดตทุกวัน', url: 'https://tiktok.com' },
+                { id: 'lnk_4', platform: 'instagram', title: 'Instagram — อัปเดตชีวิต', url: 'https://instagram.com' },
+                { id: 'lnk_5', platform: 'donate', title: 'สนับสนุน / เลี้ยงขนม M!CK', url: '#donate' }
+            ]
+        };
+
+        // Locked PromptPay Configuration
+        const PROMPTPAY_CONFIG = Object.freeze({
+            id: '004999072366197'
+        });
+
+        let selectedDonateAmount = 50;
+        let appData = loadData();
+        let toastTimer = null;
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.profile && Array.isArray(parsed.links)) {
+                        return parsed;
+                    }
+                }
+            } catch (e) {
+                console.warn('Could not load saved data:', e);
+            }
+            return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                console.warn('Could not save data:', e);
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getIconColor(platform, isDark, themeKey) {
+            if (themeKey === 'cyber') return '#00FFAA';
+            if (themeKey === 'brutal') return '#000000';
+            if (platform === 'tiktok' && isDark) return '#FFFFFF';
+            if (isDark && platform === 'website') return '#A5B4FC';
+            const plat = PLATFORMS[platform];
+            return plat ? plat.color : '#6366F1';
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-3');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-3');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2200);
+        }
+
+        function createRipple(e) {
+            const btn = e.currentTarget;
+            if (!btn) return;
+            const rect = btn.getBoundingClientRect();
+            const circle = document.createElement('span');
+            const diameter = Math.max(rect.width, rect.height);
+            const radius = diameter / 2;
+            const clientX = (e.touches && e.touches.length > 0) ? e.touches[0].clientX : e.clientX;
+            const clientY = (e.touches && e.touches.length > 0) ? e.touches[0].clientY : e.clientY;
+            circle.style.width = circle.style.height = diameter + 'px';
+            circle.style.left = (clientX - rect.left - radius) + 'px';
+            circle.style.top = (clientY - rect.top - radius) + 'px';
+            circle.className = 'ripple-circle';
+            const old = btn.querySelector('.ripple-circle');
+            if (old) old.remove();
+            btn.appendChild(circle);
+            circle.addEventListener('animationend', () => circle.remove());
+        }
+
+        // PromptPay Payload Generator
+        function generatePromptPayPayload(id, amount) {
+            const cleanId = String(id).replace(/[^0-9]/g, '');
+            let target = '';
+            if (cleanId.length === 10) {
+                target = '01130066' + cleanId.substring(1);
+            } else if (cleanId.length === 13) {
+                target = '0213' + cleanId;
+            } else if (cleanId.length === 15) {
+                target = '0315' + cleanId;
+            }
+
+            const merchantInfo = '0016A000000677010111' + target;
+            const f29 = '29' + String(merchantInfo.length).padStart(2, '0') + merchantInfo;
+
+            let payload = '000201010212' + f29 + '5802TH5303764';
+            if (amount && amount > 0) {
+                const amtStr = Number(amount).toFixed(2);
+                payload += '54' + String(amtStr.length).padStart(2, '0') + amtStr;
+            }
+            payload += '6304';
+
+            let crc = 0xFFFF;
+            for (let i = 0; i < payload.length; i++) {
+                crc ^= payload.charCodeAt(i) << 8;
+                for (let j = 0; j < 8; j++) {
+                    crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+                }
+            }
+            return payload + crc.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        function switchDonateView(viewId) {
+            ['donateSelectView', 'donateQrView', 'donateThankYouView'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('active', id === viewId);
+            });
+        }
+
+        function openDonateModal() {
+            switchDonateView('donateSelectView');
+            document.getElementById('donateModal').classList.add('open');
+        }
+
+        function closeDonateModal() {
+            document.getElementById('donateModal').classList.remove('open');
+        }
+
+        function initDonateModal() {
+            const amountBtns = document.querySelectorAll('#donateModal .donate-amount-btn');
+            const customInput = document.getElementById('donateCustomAmount');
+            const qrContainer = document.getElementById('donateQrcode');
+
+            amountBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    amountBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    selectedDonateAmount = Number(btn.dataset.amount);
+                    customInput.value = '';
+                });
+            });
+
+            customInput.addEventListener('input', () => {
+                if (Number(customInput.value) > 0) {
+                    amountBtns.forEach(b => b.classList.remove('active'));
+                    selectedDonateAmount = Number(customInput.value);
+                }
+            });
+
+            document.getElementById('donateGenerateQrBtn').addEventListener('click', () => {
+                if (!selectedDonateAmount || selectedDonateAmount <= 0) {
+                    showToast('กรุณาระบุจำนวนเงินครับ');
+                    return;
+                }
+                document.getElementById('donateDisplayAmount').textContent = selectedDonateAmount.toLocaleString() + ' ฿';
+                qrContainer.innerHTML = '';
+                const payload = generatePromptPayPayload(PROMPTPAY_CONFIG.id, selectedDonateAmount);
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(qrContainer, {
+                        text: payload,
+                        width: 190,
+                        height: 190,
+                        colorDark: '#000000',
+                        colorLight: '#FFFFFF',
+                        correctLevel: QRCode.CorrectLevel.M
+                    });
+                    switchDonateView('donateQrView');
+                } else {
+                    showToast('กำลังโหลดตัวสร้าง QR Code ลองอีกครั้งครับ');
+                }
+            });
+
+            document.getElementById('donateDownloadBtn').addEventListener('click', () => {
+                const canvas = qrContainer.querySelector('canvas');
+                const img = qrContainer.querySelector('img');
+                const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+                if (dataUrl) {
+                    const a = document.createElement('a');
+                    a.download = 'MICK-snack-' + selectedDonateAmount + 'baht.png';
+                    a.href = dataUrl;
+                    a.click();
+                    showToast('ดาวน์โหลด QR Code แล้ว');
+                }
+            });
+
+            document.getElementById('donateDoneBtn').addEventListener('click', () => switchDonateView('donateThankYouView'));
+            document.getElementById('donateBackBtn').addEventListener('click', () => switchDonateView('donateSelectView'));
+            document.getElementById('donateResetBtn').addEventListener('click', () => switchDonateView('donateSelectView'));
+        }
+
+        function renderPreview() {
+            const themeKey = THEMES[appData.theme] ? appData.theme : 'light';
+            const theme = THEMES[themeKey];
+            const previewBg = document.getElementById('previewBg');
+
+            previewBg.style.background = theme.bg;
+            previewBg.style.color = theme.text;
+            previewBg.className = 'min-h-screen w-full flex flex-col items-center justify-start px-4 sm:px-6 safe-pt safe-pb transition-all duration-300 ' + (theme.extraClass || '');
+
+            const avatarEl = document.getElementById('previewAvatar');
+            avatarEl.src = appData.profile.avatar || DEFAULT_AVATAR_SVG;
+            if (themeKey === 'brutal') {
+                avatarEl.className = 'w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover border-[3px] border-black shadow-[4px_4px_0px_#000000] mb-5 transition-all';
+            } else if (themeKey === 'cyber') {
+                avatarEl.className = 'w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover ring-2 ring-[#00FFAA] shadow-[0_0_25px_rgba(0,255,170,0.4)] mb-5 transition-all';
+            } else {
+                avatarEl.className = 'w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover shadow-lg ring-4 ring-white/50 mb-5 transition-all';
+            }
+
+            document.getElementById('previewName').textContent = appData.profile.name || 'ชื่อของคุณ';
+            document.getElementById('previewHandle').textContent = appData.profile.handle || '';
+            document.getElementById('previewBio').textContent = appData.profile.bio || '';
+            document.getElementById('previewFooter').textContent = appData.profile.handle || appData.profile.name || '';
+
+            const linksContainer = document.getElementById('previewLinks');
+            linksContainer.innerHTML = appData.links.map((link, idx) => {
+                const plat = PLATFORMS[link.platform] || PLATFORMS.website;
+                const icColor = getIconColor(link.platform, theme.isDark, themeKey);
+                const delayMs = Math.min(idx * 75, 600);
+                const isDonate = link.platform === 'donate' || (link.url || '').trim() === '#donate';
+                const innerHtml =
+                    '<span class="link-icon w-10 h-10 rounded-xl ' + theme.iconBg + ' flex items-center justify-center flex-shrink-0" style="color: ' + icColor + '">' + plat.svg + '</span>' +
+                    '<span class="link-title flex-1 text-center font-medium text-[14px] sm:text-[15px] px-3 truncate">' + escapeHtml(link.title || plat.label) + '</span>' +
+                    '<span class="link-arrow w-10 h-10 flex items-center justify-center flex-shrink-0 opacity-40"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>';
+
+                if (isDonate) {
+                    return '<button type="button" onclick="openDonateModal()" style="animation-delay:' + delayMs + 'ms" onmousedown="createRipple(event)" ontouchstart="createRipple(event)" class="link-card w-full flex items-center justify-between px-4 py-3 ' + appData.radius + ' ' + theme.btnClass + ' cursor-pointer">' + innerHtml + '</button>';
+                }
+                return '<a href="' + escapeHtml((link.url || '#').trim()) + '" target="_blank" rel="noopener noreferrer" style="animation-delay:' + delayMs + 'ms" onmousedown="createRipple(event)" ontouchstart="createRipple(event)" class="link-card w-full flex items-center justify-between px-4 py-3 ' + appData.radius + ' ' + theme.btnClass + ' no-underline">' + innerHtml + '</a>';
+            }).join('');
+        }
+
+        function renderEditor() {
+            document.getElementById('editAvatarPreview').src = appData.profile.avatar || DEFAULT_AVATAR_SVG;
+            document.getElementById('inputName').value = appData.profile.name || '';
+            document.getElementById('inputHandle').value = appData.profile.handle || '';
+            document.getElementById('inputBio').value = appData.profile.bio || '';
+
+            // Themes
+            document.getElementById('themeGrid').innerHTML = Object.keys(THEMES).map(key => {
+                const t = THEMES[key];
+                const active = appData.theme === key;
+                return '<button type="button" onclick="setTheme(\'' + key + '\')" class="flex items-center gap-2.5 p-2 rounded-xl border text-left transition cursor-pointer ' + (active ? 'border-neutral-900 bg-neutral-100 ring-1 ring-neutral-900' : 'border-neutral-200 hover:bg-neutral-50') + '">' +
+                    '<span class="w-7 h-7 rounded-lg flex-shrink-0 border border-black/10" style="background:' + t.swatch + '"></span>' +
+                    '<span class="text-xs font-medium truncate">' + t.name + '</span>' +
+                    '</button>';
+            }).join('');
+
+            // Radius buttons
+            document.querySelectorAll('.radius-btn').forEach(btn => {
+                const active = btn.dataset.radius === appData.radius;
+                btn.classList.toggle('bg-neutral-900', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('border-neutral-900', active);
+            });
+
+            // Links Editor List
+            const platformOptions = Object.keys(PLATFORMS).map(k => '<option value="' + k + '">' + PLATFORMS[k].label + '</option>').join('');
+            document.getElementById('linksEditorList').innerHTML = appData.links.map((link, idx) => {
+                return '<div class="p-3 rounded-2xl border border-neutral-200 bg-neutral-50/70 space-y-2">' +
+                    '<div class="flex items-center gap-2">' +
+                        '<select onchange="updateLink(' + idx + ', \'platform\', this.value)" class="px-2.5 py-1.5 rounded-lg border border-neutral-200 bg-white text-xs font-medium focus:outline-none">' +
+                            platformOptions.replace('value="' + link.platform + '"', 'value="' + link.platform + '" selected') +
+                        '</select>' +
+                        '<div class="flex-1"></div>' +
+                        '<button type="button" onclick="moveLink(' + idx + ', -1)" class="w-7 h-7 rounded-lg bg-white border border-neutral-200 text-xs hover:bg-neutral-100 cursor-pointer" title="เลื่อนขึ้น">↑</button>' +
+                        '<button type="button" onclick="moveLink(' + idx + ', 1)" class="w-7 h-7 rounded-lg bg-white border border-neutral-200 text-xs hover:bg-neutral-100 cursor-pointer" title="เลื่อนลง">↓</button>' +
+                        '<button type="button" onclick="deleteLink(' + idx + ')" class="w-7 h-7 rounded-lg bg-white border border-red-200 text-red-500 text-xs hover:bg-red-50 cursor-pointer" title="ลบ">✕</button>' +
+                    '</div>' +
+                    '<input type="text" value="' + escapeHtml(link.title) + '" oninput="updateLink(' + idx + ', \'title\', this.value)" placeholder="ข้อความบนปุ่ม" class="w-full px-3 py-2 rounded-lg border border-neutral-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-neutral-900">' +
+                    '<input type="text" value="' + escapeHtml(link.url) + '" oninput="updateLink(' + idx + ', \'url\', this.value)" placeholder="URL (ใส่ #donate เพื่อเปิดหน้า QR)" class="w-full px-3 py-2 rounded-lg border border-neutral-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-neutral-900">' +
+                '</div>';
+            }).join('');
+        }
+
+        function toggleEditDrawer(forceState) {
+            const drawer = document.getElementById('editDrawer');
+            const overlay = document.getElementById('drawerOverlay');
+            const isOpen = !drawer.classList.contains('translate-x-full');
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : !isOpen;
+            if (shouldOpen) {
+                renderEditor();
+                drawer.classList.remove('translate-x-full');
+                overlay.classList.remove('hidden');
+            } else {
+                drawer.classList.add('translate-x-full');
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function updateProfile(field, value) {
+            appData.profile[field] = value;
+            saveData();
+            renderPreview();
+        }
+
+        function handleAvatarUpload(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                appData.profile.avatar = evt.target.result;
+                saveData();
+                document.getElementById('editAvatarPreview').src = appData.profile.avatar;
+                renderPreview();
+                showToast('อัปเดตรูปโปรไฟล์แล้ว');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetAvatar() {
+            appData.profile.avatar = '';
+            saveData();
+            document.getElementById('editAvatarPreview').src = DEFAULT_AVATAR_SVG;
+            renderPreview();
+            showToast('ลบรูปโปรไฟล์แล้ว');
+        }
+
+        function setTheme(themeKey) {
+            appData.theme = themeKey;
+            saveData();
+            renderPreview();
+            renderEditor();
+        }
+
+        function setRadius(radiusClass) {
+            appData.radius = radiusClass;
+            saveData();
+            renderPreview();
+            renderEditor();
+        }
+
+        function addLink() {
+            appData.links.push({
+                id: 'lnk_' + Date.now(),
+                platform: 'website',
+                title: 'ลิงก์ใหม่',
+                url: 'https://'
+            });
+            saveData();
+            renderPreview();
+            renderEditor();
+        }
+
+        function updateLink(idx, field, value) {
+            if (!appData.links[idx]) return;
+            appData.links[idx][field] = value;
+            saveData();
+            renderPreview();
+        }
+
+        function moveLink(idx, dir) {
+            const target = idx + dir;
+            if (target < 0 || target >= appData.links.length) return;
+            const tmp = appData.links[idx];
+            appData.links[idx] = appData.links[target];
+            appData.links[target] = tmp;
+            saveData();
+            renderPreview();
+            renderEditor();
+        }
+
+        function deleteLink(idx) {
+            appData.links.splice(idx, 1);
+            saveData();
+            renderPreview();
+            renderEditor();
+        }
+
+        function openConfirmReset() {
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        function confirmResetData() {
+            appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            saveData();
+            renderPreview();
+            renderEditor();
+            closeConfirmModal();
+            showToast('รีเซ็ตข้อมูลเรียบร้อย');
+        }
+
+        function exportCleanHTML() {
+            const themeKey = THEMES[appData.theme] ? appData.theme : 'light';
+            const theme = THEMES[themeKey];
+            const avatarSrc = appData.profile.avatar || DEFAULT_AVATAR_SVG;
+            const avatarClass = themeKey === 'brutal'
+                ? 'w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover border-[3px] border-black shadow-[4px_4px_0px_#000000] mb-5'
+                : themeKey === 'cyber'
+                ? 'w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover ring-2 ring-[#00FFAA] shadow-[0_0_25px_rgba(0,255,170,0.4)] mb-5'
+                : 'w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover shadow-lg ring-4 ring-white/50 mb-5';
+
+            const linksHtml = appData.links.map((link, idx) => {
+                const plat = PLATFORMS[link.platform] || PLATFORMS.website;
+                const icColor = getIconColor(link.platform, theme.isDark, themeKey);
+                const delayMs = Math.min(idx * 75, 600);
+                const isDonate = link.platform === 'donate' || (link.url || '').trim() === '#donate';
+                const inner =
+                    '<span class="link-icon w-10 h-10 rounded-xl ' + theme.iconBg + ' flex items-center justify-center flex-shrink-0" style="color:' + icColor + '">' + plat.svg + '</span>' +
+                    '<span class="link-title flex-1 text-center font-medium text-[14px] sm:text-[15px] px-3 truncate">' + escapeHtml(link.title || plat.label) + '</span>' +
+                    '<span class="link-arrow w-10 h-10 flex items-center justify-center flex-shrink-0 opacity-40"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>';
+                if (isDonate) {
+                    return '<button type="button" onclick="openDonateModal()" style="animation-delay:' + delayMs + 'ms" class="link-card w-full flex items-center justify-between px-4 py-3 ' + appData.radius + ' ' + theme.btnClass + ' cursor-pointer">' + inner + '</button>';
+                }
+                return '<a href="' + escapeHtml((link.url || '#').trim()) + '" target="_blank" rel="noopener noreferrer" style="animation-delay:' + delayMs + 'ms" class="link-card w-full flex items-center justify-between px-4 py-3 ' + appData.radius + ' ' + theme.btnClass + ' no-underline">' + inner + '</a>';
+            }).join('\n');
+
+            const parts = [
+                '<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8">',
+                '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">',
+                '<title>' + escapeHtml(appData.profile.name) + ' — Link in Bio</title>',
+                '<script src="https://cdn.tailwindcss.com"><\/script>',
+                '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">',
+                '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>',
+                '<style>',
+                '* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }',
+                'html, body { font-family: "Prompt", "Inter", sans-serif; margin: 0; min-height: 100vh; overflow-x: hidden; background: ' + theme.bg + '; color: ' + theme.text + '; }',
+                '.safe-pt { padding-top: max(3.5rem, calc(env(safe-area-inset-top) + 2.5rem)); }',
+                '.safe-pb { padding-bottom: max(2.5rem, calc(env(safe-area-inset-bottom) + 1.5rem)); }',
+                '.link-card { position: relative; overflow: hidden; min-height: 56px; opacity: 0; transform: translateY(18px); animation: btnStaggerIn 0.52s cubic-bezier(0.22,1,0.36,1) forwards; transition: transform 0.28s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.28s ease; }',
+                '.link-card:hover { transform: translateY(-3px) scale(1.015); box-shadow: 0 12px 28px -8px rgba(0,0,0,0.16); }',
+                '.link-card:active { transform: scale(0.97); }',
+                '@keyframes btnStaggerIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }',
+                '.donate-modal-backdrop { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,0.72); backdrop-filter: blur(12px); opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }',
+                '.donate-modal-backdrop.open { opacity: 1; pointer-events: auto; }',
+                '.donate-card { position: relative; background: #1C1C1E; color: #F5F5F7; width: 100%; max-width: 390px; padding: 40px 32px 34px; border-radius: 28px; border: 1px solid rgba(255,255,255,0.08); text-align: center; }',
+                '.donate-close-btn { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 9999px; background: #2C2C2E; color: #8E8E93; border: none; cursor: pointer; }',
+                '.donate-view { display: none; } .donate-view.active { display: block; }',
+                '.donate-amount-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0 14px; }',
+                '.donate-amount-btn { background: #2C2C2E; border: 1.5px solid transparent; color: #F5F5F7; border-radius: 14px; padding: 14px 0; font-size: 1.05rem; cursor: pointer; }',
+                '.donate-amount-btn.active { background: rgba(10,132,255,0.18); border-color: #0A84FF; color: #64B5FF; }',
+                '.donate-custom-input { width: 100%; padding: 14px; background: #2C2C2E; border: 1.5px solid transparent; border-radius: 14px; color: #F5F5F7; text-align: center; margin-bottom: 20px; }',
+                '.donate-btn-primary { width: 100%; background: #0A84FF; color: #FFF; border: none; border-radius: 14px; padding: 15px; font-size: 1rem; cursor: pointer; }',
+                '.donate-btn-secondary { width: 100%; background: #2C2C2E; color: #F5F5F7; border: none; border-radius: 14px; padding: 13px; margin-bottom: 10px; cursor: pointer; }',
+                '.donate-btn-text { background: transparent; border: none; color: #0A84FF; margin-top: 14px; cursor: pointer; }',
+                '#donateQrcode { display: flex; justify-content: center; margin: 0 auto 22px; padding: 16px; background: #FFF; border-radius: 20px; width: fit-content; }',
+                '</style></head>',
+                '<body class="min-h-screen w-full flex flex-col items-center justify-start px-4 sm:px-6 safe-pt safe-pb ' + (theme.extraClass || '') + '">',
+                '<main class="w-full max-w-[460px] mx-auto flex flex-col items-center text-center">',
+                '<img src="' + avatarSrc + '" alt="Profile" class="' + avatarClass + '">',
+                '<h1 class="text-2xl font-bold tracking-tight">' + escapeHtml(appData.profile.name) + '</h1>',
+                appData.profile.handle ? '<p class="text-sm font-medium mt-0.5 opacity-70">' + escapeHtml(appData.profile.handle) + '</p>' : '',
+                appData.profile.bio ? '<p class="text-sm mt-3 max-w-[360px] whitespace-pre-line opacity-85">' + escapeHtml(appData.profile.bio) + '</p>' : '',
+                '<div class="w-full mt-8 space-y-3.5">' + linksHtml + '</div>',
+                '</main>',
+                document.getElementById('donateModal').outerHTML,
+                '<script>',
+                'const PROMPTPAY_CONFIG = Object.freeze({ id: "004999072366197" });',
+                'let selectedDonateAmount = 50;',
+                generatePromptPayPayload.toString(),
+                switchDonateView.toString(),
+                openDonateModal.toString(),
+                closeDonateModal.toString(),
+                initDonateModal.toString(),
+                'function showToast(m) {}',
+                'initDonateModal();',
+                '<\/script></body></html>'
+            ];
+
+            const blob = new Blob([parts.join('\n')], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('ดาวน์โหลดไฟล์ index.html เรียบร้อย!');
+        }
+
+        // Start App
+        initDonateModal();
+        renderPreview();
+    </script>
+</body>
+</html>
